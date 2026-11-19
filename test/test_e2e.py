@@ -116,7 +116,7 @@ def wait_closed(pin, since_count, timeout=12):
     while time.time() < t_end:
         ev = servo_events(schr.log_path)[since_count:]
         ev = [e for e in ev if e[1] == pin]
-        if len(ev) >= 2 and ev[0][2] == 90 and ev[-1][2] == 0:
+        if len(ev) >= 2 and ev[0][2] == 0 and ev[-1][2] == 90:
             return (ev[-1][0] - ev[0][0]) / 1000.0
         time.sleep(0.1)
     return None
@@ -148,14 +148,14 @@ try:
     check("PING", d["ok"] and d["timeValid"] and d["testfield"])
     st, d, _, _, _ = call(SCHR, "/api/state", "GET")
     check("STATE", d["ok"] and not d["entryOpen"] and not d["exitOpen"] and d["timeValid"])
-    check("START", servo_state(8) == 0 and servo_state(9) == 0, "beide Schranken beim Start zu")
+    check("START", servo_state(8) == 90 and servo_state(9) == 90, "beide Schranken beim Start zu")
 
     print("[Testfaelle TC-01 bis TC-42 in Echtzeit]")
     # TC-01
     ev0 = n_events()
     st, d, _, _, dt = enter("TI 2468")
     check("TC-01", d["ok"] and d["barrier"] == "open" and dt < 3.0, f"{d} {dt:.2f}s")
-    check("TC-01", servo_state(8) == 90, "Servo Einfahrt offen")
+    check("TC-01", servo_state(8) == 0, "Servo Einfahrt offen")
     check("TC-01", "TI 2468" in vehicles())
     # TC-02: schliesst selbst, spaetestens nach 10 s
     t = wait_closed(8, ev0)
@@ -237,13 +237,13 @@ try:
     check("TC-30", n_events() == ev0)
     ev0 = n_events()
     st, d, _, _, dt = leave("VS 864209")
-    check("TC-31", d["ok"] and dt < 3.0 and servo_state(9) == 90 and "VS 864209" not in vehicles(), str(d))
+    check("TC-31", d["ok"] and dt < 3.0 and servo_state(9) == 0 and "VS 864209" not in vehicles(), str(d))
     t = wait_closed(9, ev0)
     check("TC-32", t is not None and t <= 10.0, f"{t}")
     st, d, *_ = leave("VS 864209")
-    check("TC-33", not d["ok"] and "nicht im Parkhaus" in d["message"] and servo_state(9) == 0)
+    check("TC-33", not d["ok"] and "nicht im Parkhaus" in d["message"] and servo_state(9) == 90)
     st, d, *_ = leave("UR 8008")
-    check("TC-34", not d["ok"] and "Kennzeichen unbekannt" in d["message"] and servo_state(9) == 0)
+    check("TC-34", not d["ok"] and "Kennzeichen unbekannt" in d["message"] and servo_state(9) == 90)
     ev0 = n_events()
     st, d, _, _, dt = leave("FR 3")
     check("TC-35", d["ok"] and dt < 3.0 and "FR 3" not in vehicles())
@@ -251,7 +251,7 @@ try:
     # TC-36/37
     setmin("GR 100", 0)
     st, d, *_ = leave("GR 100")
-    check("TC-36", not d["ok"] and "CHF 2.00" in d["message"] and servo_state(9) == 0 and "GR 100" in vehicles())
+    check("TC-36", not d["ok"] and "CHF 2.00" in d["message"] and servo_state(9) == 90 and "GR 100" in vehicles())
     st, d, *_ = enter("VS 864209")
     check("TC-37", d["ok"])
     setmin("VS 864209", 30)
@@ -271,7 +271,7 @@ try:
     check("TC-39", "Gebühr offen" not in d["message"] and d["barrier"] == "closed" and n_events() == ev0)
     print(f"  Info: Verbindungsfehler (Kasse haengt) nach {dt:.1f} s")
     st, d, _, _, dt = enter("NW 12")
-    check("TC-40", not d["ok"] and d["code"] == "connection" and servo_state(8) == 0 and dt <= 10.0, f"{d} {dt:.2f}s")
+    check("TC-40", not d["ok"] and d["code"] == "connection" and servo_state(8) == 90 and dt <= 10.0, f"{d} {dt:.2f}s")
     st, state, *_ = call(SCHR, "/api/state", "GET")
     check("TC-40", state["kasseState"] == "error")
     # Kasse laeuft weiter (Kabel wieder angeschlossen) -> Schranken ohne Neustart weiter bedienbar
@@ -285,9 +285,9 @@ try:
     # TC-39b/40b: Kassen-Pico ist ganz weg (Prozess beendet, Verbindung wird sofort abgelehnt)
     kasse.stop()
     st, d, _, _, dt = enter("NW 12")
-    check("TC-40b", not d["ok"] and d["code"] == "connection" and servo_state(8) == 0 and dt <= 10.0, str(d))
+    check("TC-40b", not d["ok"] and d["code"] == "connection" and servo_state(8) == 90 and dt <= 10.0, str(d))
     st, d, _, _, dt = leave("TI 2468")
-    check("TC-39b", not d["ok"] and d["code"] == "connection" and servo_state(9) == 0)
+    check("TC-39b", not d["ok"] and d["code"] == "connection" and servo_state(9) == 90)
     # Schranken-Pico bleibt bedienbar, auch ungueltige Eingaben werden weiter erklaert
     st, d, *_ = enter("T 1")
     check("TC-41b", not d["ok"] and "nur ein Buchstabe" in d["message"])
