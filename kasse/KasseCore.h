@@ -138,9 +138,8 @@ class KasseApp {
     return true;
   }
 
-  static std::string vehicleJson(const Vehicle& v, i64 now) {
+  static void addVehicleFields(JObj& o, const Vehicle& v, i64 now) {
     i64 min = minutesOf(v, now);
-    JObj o;
     o.str("plate", v.plate)
         .num("entry", v.entry)
         .num("minutes", min)
@@ -148,6 +147,11 @@ class KasseApp {
         .boolean("paid", v.paid)
         .num("paidAmount", v.paid ? v.paidRappen : 0)
         .num("open", openOf(v, now));
+  }
+
+  static std::string vehicleJson(const Vehicle& v, i64 now) {
+    JObj o;
+    addVehicleFields(o, v, now);
     return o.done();
   }
 
@@ -187,17 +191,9 @@ class KasseApp {
     if (!readPlate(rq, pl, bad)) return bad;
     Vehicle* v = find(pl.key);
     if (!v) return unknownPlate();
-    i64 min = minutesOf(*v, now);
     JObj o;
-    o.boolean("ok", true)
-        .str("plate", v->plate)
-        .num("entry", v->entry)
-        .num("now", now)
-        .num("minutes", min)
-        .num("fee", feeRappen(min))
-        .boolean("paid", v->paid)
-        .num("paidAmount", v->paid ? v->paidRappen : 0)
-        .num("open", openOf(*v, now));
+    o.boolean("ok", true).num("now", now);
+    addVehicleFields(o, *v, now);
     return jsonResponse(o);
   }
 
