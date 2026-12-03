@@ -10,6 +10,11 @@
 WebServer server(80);
 park::KasseApp app;
 
+static const unsigned long SERIAL_BAUD = 115200;
+static const unsigned long WIFI_RETRY_MS = 10000;
+static const unsigned long LED_BLINK_MS = 300;
+static const unsigned long STATUS_INTERVAL_MS = 30000;
+
 static bool started = false;
 static unsigned long lastWifiTry = 0;
 static unsigned long lastInfo = 0;
@@ -33,8 +38,34 @@ static void handleAll() {
   server.send(r.status, r.type.c_str(), r.body.c_str());
 }
 
+static void startServices() {
+  NTP.begin("pool.ntp.org", "time.nist.gov");
+  server.begin();
+  started = true;
+  digitalWrite(LED_BUILTIN, HIGH);
+  Serial.print("WLAN verbunden. Kasse: http://");
+  Serial.println(WiFi.localIP());
+}
+
+static void reconnectWifi() {
+  digitalWrite(LED_BUILTIN, (millis() / LED_BLINK_MS) % 2);
+  if (millis() - lastWifiTry > WIFI_RETRY_MS) {
+    lastWifiTry = millis();
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  }
+}
+
+static void printStatus() {
+  Serial.print("IP: ");
+  Serial.print(WiFi.localIP());
+  Serial.print("  Fahrzeuge: ");
+  Serial.print(app.count());
+  Serial.print("  Zeit gueltig: ");
+  Serial.println(park::timeIsValid(nowEpoch()) ? "ja" : "nein");
+}
+
 void setup() {
-  Serial.begin(115200);
+  Serial.begin(SERIAL_BAUD);
   pinMode(LED_BUILTIN, OUTPUT);
   digitalWrite(LED_BUILTIN, LOW);
   setenv("TZ", TIMEZONE, 1);
@@ -49,31 +80,14 @@ void setup() {
 
 void loop() {
   if (WiFi.status() == WL_CONNECTED) {
-    if (!started) {
-      NTP.begin("pool.ntp.org", "time.nist.gov");
-      server.begin();
-      started = true;
-      digitalWrite(LED_BUILTIN, HIGH);
-      Serial.print("WLAN verbunden. Kasse: http://");
-      Serial.println(WiFi.localIP());
-    }
+    if (!started) startServices();
     server.handleClient();
   } else {
-    // WLAN weg: alle 10 s neu verbinden
-    digitalWrite(LED_BUILTIN, (millis() / 300) % 2);
-    if (millis() - lastWifiTry > 10000) {
-      lastWifiTry = millis();
-      WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    }
+    reconnectWifi();
   }
 
-  if (millis() - lastInfo > 30000) {
+  if (millis() - lastInfo > STATUS_INTERVAL_MS) {
     lastInfo = millis();
-    Serial.print("IP: ");
-    Serial.print(WiFi.localIP());
-    Serial.print("  Fahrzeuge: ");
-    Serial.print(app.count());
-    Serial.print("  Zeit gueltig: ");
-    Serial.println(park::timeIsValid(nowEpoch()) ? "ja" : "nein");
+    printStatus();
   }
 }
