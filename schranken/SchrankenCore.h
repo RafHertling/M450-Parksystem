@@ -116,41 +116,48 @@ class SchrankenApp {
     return jsonResponse(o);
   }
 
+  static std::string requestPath(int which, const Plate& pl, i64 nowEpoch) {
+    std::string path = which == GATE_ENTRY ? "/api/entry" : "/api/exit";
+    path += std::string("?plate=") + pl.key;
+    // die Kasse verwirft Anfragen, die zu spaet ankommen
+    if (timeIsValid(nowEpoch)) path += "&ts=" + itos(nowEpoch);
+    return path;
+  }
+
+  Response connectionError(int which, const Plate& pl, const char* reason) {
+    kasse_ = K_ERROR;
+    std::string msg = std::string("Verbindungsfehler: ") + reason + " – Schranke bleibt geschlossen.";
+    return result(which, false, "connection", msg, pl.display);
+  }
+
+  Response acceptCar(int which, const Plate& pl, unsigned long nowMs) {
+    openBarrier(which, nowMs);
+    std::string msg = which == GATE_ENTRY ? "Einfahrt frei: " : "Ausfahrt frei: ";
+    msg += std::string(pl.display) + " – Schranke öffnet.";
+    return result(which, true, "ok", msg, pl.display);
+  }
+
+  // doppelt, unbekannt, Gebuehr offen, ...
+  Response rejectCar(int which, const Plate& pl, const KasseReply& kr) {
+    std::string code, msg;
+    if (!jsonGetString(kr.body, "code", code)) code = "rejected";
+    if (!jsonGetString(kr.body, "message", msg)) msg = "Abgewiesen.";
+    return result(which, false, code.c_str(), msg, pl.display);
+  }
+
   Response pass(int which, const Request& rq, unsigned long nowMs, i64 nowEpoch) {
     Plate pl = parsePlate(rq.arg("plate").c_str());
     if (pl.status != PLATE_OK) return result(which, false, "invalid", plateMessage(pl), "");
 
-    std::string path = std::string(which == GATE_ENTRY ? "/api/entry" : "/api/exit") + "?plate=" + pl.key;
-    // die Kasse verwirft Anfragen, die zu spaet ankommen
-    if (timeIsValid(nowEpoch)) {
-      path += "&ts=" + itos(nowEpoch);
-    }
-    KasseReply kr = link_->post(path);
+    KasseReply kr = link_->post(requestPath(which, pl, nowEpoch));
+    if (!kr.reachable) return connectionError(which, pl, "Die Kasse antwortet nicht");
 
     bool ok = false;
-    if (!kr.reachable) {
-      kasse_ = K_ERROR;
-      return result(which, false, "connection",
-                    "Verbindungsfehler: Die Kasse antwortet nicht – Schranke bleibt geschlossen.", pl.display);
-    }
-    if (kr.status != 200 || !jsonGetBool(kr.body, "ok", ok)) {
-      kasse_ = K_ERROR;
-      return result(which, false, "connection",
-                    "Verbindungsfehler: Ungültige Antwort der Kasse – Schranke bleibt geschlossen.", pl.display);
-    }
-    kasse_ = K_OK;
+    bool validReply = kr.status == 200 && jsonGetBool(kr.body, "ok", ok);
+    if (!validReply) return connectionError(which, pl, "Ungültige Antwort der Kasse");
 
-    if (ok) {
-      openBarrier(which, nowMs);
-      std::string msg = std::string(which == GATE_ENTRY ? "Einfahrt frei: " : "Ausfahrt frei: ") + pl.display +
-                        " – Schranke öffnet.";
-      return result(which, true, "ok", msg, pl.display);
-    }
-    // Kasse hat abgelehnt (doppelt, unbekannt, Gebuehr offen, ...): Schranke bleibt zu
-    std::string code = "rejected", msg;
-    if (!jsonGetString(kr.body, "code", code)) code = "rejected";
-    if (!jsonGetString(kr.body, "message", msg)) msg = "Abgewiesen.";
-    return result(which, false, code.c_str(), msg, pl.display);
+    kasse_ = K_OK;
+    return ok ? acceptCar(which, pl, nowMs) : rejectCar(which, pl, kr);
   }
 
   Response config(const Request& rq) {
