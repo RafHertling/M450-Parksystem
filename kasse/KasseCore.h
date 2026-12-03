@@ -64,18 +64,8 @@ class KasseApp {
 
   Response handle(const Request& rq, i64 now) {
     const std::string& p = rq.path;
-    if (p == "/" || p == "/index.html" || p == "/automat") {
-      Response r;
-      r.type = "text/html; charset=utf-8";
-      r.body = KASSE_HTML;
-      return r;
-    }
-    if (p == "/favicon.ico") {
-      Response r;
-      r.status = 204;
-      r.type = "text/plain";
-      return r;
-    }
+    if (p == "/" || p == "/index.html" || p == "/automat") return htmlResponse(KASSE_HTML);
+    if (p == "/favicon.ico") return noContent();
     if (p == "/api/ping") return ping(now);
     if (p == "/api/list") return list(now);
     if (p == "/api/fee") return fee(rq, now);
@@ -83,11 +73,7 @@ class KasseApp {
     if (p == "/api/entry") return entry(rq, now);
     if (p == "/api/exit") return exitCar(rq, now);
     if (p == "/api/testfield") return testfield(rq, now);
-    Response r;
-    r.status = 404;
-    r.type = "text/plain; charset=utf-8";
-    r.body = "Nicht gefunden";
-    return r;
+    return notFound();
   }
 
  private:
@@ -278,13 +264,7 @@ class KasseApp {
   }
 
   Response testfield(const Request& rq, i64 now) {
-    if (!TESTFIELD_ENABLED) {
-      Response r;
-      r.status = 404;
-      r.type = "text/plain; charset=utf-8";
-      r.body = "Nicht gefunden";
-      return r;
-    }
+    if (!TESTFIELD_ENABLED) return notFound();
     Plate pl;
     Response bad;
     if (!readPlate(rq, pl, bad)) return bad;

@@ -270,6 +270,17 @@ inline Response jsonResponse(const JObj& o, int status = 200) {
   return r;
 }
 
+inline Response makeResponse(int status, const char* type, const char* body) {
+  Response r;
+  r.status = status;
+  r.type = type;
+  r.body = body;
+  return r;
+}
+inline Response htmlResponse(const char* html) { return makeResponse(200, "text/html; charset=utf-8", html); }
+inline Response noContent() { return makeResponse(204, "text/plain", ""); }
+inline Response notFound() { return makeResponse(404, "text/plain; charset=utf-8", "Nicht gefunden"); }
+
 inline bool httpComplete(const std::string& raw) {
   size_t h = raw.find("\r\n\r\n");
   if (h == std::string::npos) return false;

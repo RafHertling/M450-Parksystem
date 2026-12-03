@@ -68,28 +68,14 @@ class SchrankenApp {
 
   Response handle(const Request& rq, unsigned long nowMs, i64 nowEpoch) {
     const std::string& p = rq.path;
-    if (p == "/" || p == "/index.html") {
-      Response r;
-      r.type = "text/html; charset=utf-8";
-      r.body = SCHRANKEN_HTML;
-      return r;
-    }
-    if (p == "/favicon.ico") {
-      Response r;
-      r.status = 204;
-      r.type = "text/plain";
-      return r;
-    }
+    if (p == "/" || p == "/index.html") return htmlResponse(SCHRANKEN_HTML);
+    if (p == "/favicon.ico") return noContent();
     if (p == "/api/state") return state(nowEpoch);
     if (p == "/api/entry") return pass(GATE_ENTRY, rq, nowMs, nowEpoch);
     if (p == "/api/exit") return pass(GATE_EXIT, rq, nowMs, nowEpoch);
     if (p == "/api/config") return config(rq);
     if (p == "/api/kasse") return kasseCheck();
-    Response r;
-    r.status = 404;
-    r.type = "text/plain; charset=utf-8";
-    r.body = "Nicht gefunden";
-    return r;
+    return notFound();
   }
 
  private:
