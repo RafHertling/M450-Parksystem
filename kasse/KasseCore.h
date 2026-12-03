@@ -8,17 +8,29 @@
 
 namespace park {
 
-// Tarif, Aufenthalt in ganzen Minuten:
-//   0-60 Min: CHF 2.00 | 61-180: 3.50 | 181-240: 5.00 | 241-300: 6.00 | 301-360: 7.00
-//   ab 361 Min: plus CHF 1.00 pro angefangene weitere Stunde
+struct FeeStep {
+  i64 maxMinutes;
+  i64 rappen;
+};
+
+static const FeeStep FEE_STEPS[] = {
+    {60, 200},
+    {180, 350},
+    {240, 500},
+    {300, 600},
+    {360, 700},
+};
+static const size_t FEE_STEP_COUNT = sizeof(FEE_STEPS) / sizeof(FEE_STEPS[0]);
+static const i64 MINUTES_PER_HOUR = 60;
+static const i64 RAPPEN_PER_EXTRA_HOUR = 100;
+
 inline i64 feeRappen(i64 minutes) {
-  if (minutes < 0) minutes = 0;
-  if (minutes <= 60) return 200;
-  if (minutes <= 180) return 350;
-  if (minutes <= 240) return 500;
-  if (minutes <= 300) return 600;
-  if (minutes <= 360) return 700;
-  return 700 + 100 * ((minutes - 360 + 59) / 60);
+  for (size_t i = 0; i < FEE_STEP_COUNT; i++)
+    if (minutes <= FEE_STEPS[i].maxMinutes) return FEE_STEPS[i].rappen;
+
+  const FeeStep& last = FEE_STEPS[FEE_STEP_COUNT - 1];
+  i64 startedHours = (minutes - last.maxMinutes + MINUTES_PER_HOUR - 1) / MINUTES_PER_HOUR;
+  return last.rappen + startedHours * RAPPEN_PER_EXTRA_HOUR;
 }
 
 // Die Schranken warten nur 3 s auf die Kasse. Kommt eine Anfrage spaeter an, ist die Schranke
