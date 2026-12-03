@@ -125,7 +125,7 @@ class SchrankenApp {
         .str("kasse", link_->host())
         .str("kasseState", kasseStateName(kasse_))
         .num("now", nowEpoch)
-        .boolean("timeValid", nowEpoch >= 1700000000LL)
+        .boolean("timeValid", timeIsValid(nowEpoch))
         .num("openMs", (i64)openMs_);
     return jsonResponse(o);
   }
@@ -136,7 +136,7 @@ class SchrankenApp {
 
     std::string path = std::string(which == GATE_ENTRY ? "/api/entry" : "/api/exit") + "?plate=" + pl.key;
     // die Kasse verwirft Anfragen, die zu spaet ankommen
-    if (nowEpoch >= 1700000000LL) {
+    if (timeIsValid(nowEpoch)) {
       path += "&ts=" + itos(nowEpoch);
     }
     KasseReply kr = link_->post(path);

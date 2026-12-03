@@ -12,6 +12,10 @@ namespace park {
 
 typedef long long i64;
 
+// vor NTP steht die Uhr auf 1970
+static const i64 EARLIEST_VALID_EPOCH = 1700000000LL;
+inline bool timeIsValid(i64 epoch) { return epoch >= EARLIEST_VALID_EPOCH; }
+
 // Kennzeichen: zwei Buchstaben + ein bis sechs Ziffern
 enum PlateStatus {
   PLATE_OK = 0,

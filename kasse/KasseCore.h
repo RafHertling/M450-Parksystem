@@ -21,9 +21,6 @@ inline i64 feeRappen(i64 minutes) {
   return 700 + 100 * ((minutes - 360 + 59) / 60);
 }
 
-// vor NTP steht die Uhr auf 1970
-inline bool timeIsValid(i64 now) { return now >= 1700000000LL; }
-
 // Die Schranken warten nur 3 s auf die Kasse. Kommt eine Anfrage spaeter an, ist die Schranke
 // schon zu geblieben, also wird sie verworfen (ts = Uhrzeit der Schranken).
 static const i64 STALE_SECONDS = 2;
