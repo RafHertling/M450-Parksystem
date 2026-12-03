@@ -23,10 +23,12 @@ class KasseLink {
   virtual void setHost(const std::string& h) = 0;
 };
 
+enum GateId { GATE_ENTRY = 0, GATE_EXIT, GATE_COUNT };
+
 class BarrierDriver {
  public:
   virtual ~BarrierDriver() {}
-  virtual void set(int which, bool open) = 0;  // which: 0 = Einfahrt, 1 = Ausfahrt
+  virtual void set(int which, bool open) = 0;  // which: GateId
 };
 
 inline bool validHost(const std::string& h) {
@@ -42,29 +44,24 @@ inline bool validHost(const std::string& h) {
 
 class SchrankenApp {
  public:
-  enum { GATE_ENTRY = 0, GATE_EXIT = 1 };
   enum KasseState { K_UNKNOWN = 0, K_OK, K_ERROR };
 
   SchrankenApp(KasseLink* link, BarrierDriver* drv, unsigned long openMs)
-      : link_(link), drv_(drv), openMs_(openMs), kasse_(K_UNKNOWN) {
-    for (int i = 0; i < 2; i++) { open_[i] = false; openedAt_[i] = 0; }
-  }
+      : link_(link), drv_(drv), openMs_(openMs), kasse_(K_UNKNOWN) {}
 
   void begin() {
-    for (int i = 0; i < 2; i++) { open_[i] = false; drv_->set(i, false); }
+    for (int i = 0; i < GATE_COUNT; i++) closeBarrier(i);
   }
 
   // aus loop() aufrufen
   void tick(unsigned long nowMs) {
-    for (int i = 0; i < 2; i++) {
-      if (open_[i] && (unsigned long)(nowMs - openedAt_[i]) >= openMs_) {
-        open_[i] = false;
-        drv_->set(i, false);
-      }
+    for (int i = 0; i < GATE_COUNT; i++) {
+      bool expired = (unsigned long)(nowMs - gates_[i].openedAt) >= openMs_;
+      if (gates_[i].open && expired) closeBarrier(i);
     }
   }
 
-  bool isOpen(int which) const { return open_[which]; }
+  bool isOpen(int which) const { return gates_[which].open; }
 
   Response handle(const Request& rq, unsigned long nowMs, i64 nowEpoch) {
     const std::string& p = rq.path;
@@ -79,11 +76,15 @@ class SchrankenApp {
   }
 
  private:
+  struct Gate {
+    bool open = false;
+    unsigned long openedAt = 0;
+  };
+
   KasseLink* link_;
   BarrierDriver* drv_;
   unsigned long openMs_;
-  bool open_[2];
-  unsigned long openedAt_[2];
+  Gate gates_[GATE_COUNT];
   KasseState kasse_;
 
   static const char* kasseStateName(KasseState s) {
@@ -91,23 +92,28 @@ class SchrankenApp {
   }
 
   void openBarrier(int which, unsigned long nowMs) {
-    open_[which] = true;
-    openedAt_[which] = nowMs;
+    gates_[which].open = true;
+    gates_[which].openedAt = nowMs;
     drv_->set(which, true);
+  }
+
+  void closeBarrier(int which) {
+    gates_[which].open = false;
+    drv_->set(which, false);
   }
 
   Response result(int which, bool ok, const char* code, const std::string& msg, const std::string& plate) {
     JObj o;
     o.boolean("ok", ok).str("code", code).str("message", msg).str("plate", plate);
-    o.str("barrier", open_[which] ? "open" : "closed");
+    o.str("barrier", isOpen(which) ? "open" : "closed");
     return jsonResponse(o);
   }
 
   Response state(i64 nowEpoch) {
     JObj o;
     o.boolean("ok", true)
-        .boolean("entryOpen", open_[GATE_ENTRY])
-        .boolean("exitOpen", open_[GATE_EXIT])
+        .boolean("entryOpen", isOpen(GATE_ENTRY))
+        .boolean("exitOpen", isOpen(GATE_EXIT))
         .str("kasse", link_->host())
         .str("kasseState", kasseStateName(kasse_))
         .num("now", nowEpoch)

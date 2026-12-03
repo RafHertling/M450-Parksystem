@@ -11,20 +11,16 @@
 class ServoBarriers : public park::BarrierDriver {
  public:
   void begin() {
-    entry_.attach(ENTRY_SERVO_PIN);
-    exit_.attach(EXIT_SERVO_PIN);
-    entry_.write(SERVO_CLOSED_ANGLE);
-    exit_.write(SERVO_CLOSED_ANGLE);
+    servos_[park::GATE_ENTRY].attach(ENTRY_SERVO_PIN);
+    servos_[park::GATE_EXIT].attach(EXIT_SERVO_PIN);
+    for (int i = 0; i < park::GATE_COUNT; i++) set(i, false);
   }
   void set(int which, bool open) override {
-    int angle = open ? SERVO_OPEN_ANGLE : SERVO_CLOSED_ANGLE;
-    if (which == 0) entry_.write(angle);
-    else exit_.write(angle);
+    servos_[which].write(open ? SERVO_OPEN_ANGLE : SERVO_CLOSED_ANGLE);
   }
 
  private:
-  Servo entry_;
-  Servo exit_;
+  Servo servos_[park::GATE_COUNT];
 };
 
 class KasseHttp : public park::KasseLink {
